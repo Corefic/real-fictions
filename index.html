@@ -106,36 +106,40 @@
     <div class="status" id="status"></div>
   </main>
 
-  <script>
+ <script>
     const YOUTUBE_URL = "https://www.youtube.com/@real.fictions";
-
-    // ここにApps Scriptの「ウェブアプリ」URLを入れる
-    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxYY-vgNvZkdmG2ZbPpHJwLUsieOB_xM39Py1R6hVsinL1deUVIr0hMzTYAb-eWpi0/exec";
+    let isSubmitting = false;
 
     function voteAndGo(area) {
+      if (isSubmitting) return;
+      isSubmitting = true;
+
       const statusEl = document.getElementById("status");
-      statusEl.textContent = `${area}で記録中…YouTubeへ移動します`;
+      const buttons = document.querySelectorAll(".vote-btn");
+      buttons.forEach(btn => btn.disabled = true);
 
-      if (WEBHOOK_URL) {
-        const payload = JSON.stringify({
-          area: area,
-          timestamp: new Date().toISOString()
-        });
+      statusEl.textContent = `${area}で記録中…`;
 
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon(WEBHOOK_URL, payload);
-        } else {
-          fetch(WEBHOOK_URL, {
-            method: "POST",
-            mode: "no-cors",
-            body: payload
-          }).catch(() => {});
-        }
-      }
+      // 万が一通信が長引いても止まらないよう保険（2.5秒後に遷移）
+      const fallbackTimer = setTimeout(() => {
+        window.top.location.href = YOUTUBE_URL;
+      }, 2500);
 
-      setTimeout(() => {
-        window.location.href = YOUTUBE_URL;
-      }, 250);
+      google.script.run
+        .withSuccessHandler(() => {
+          clearTimeout(fallbackTimer);
+          statusEl.textContent = `${area}を記録しました！YouTubeへ移動します…`;
+          setTimeout(() => {
+            window.top.location.href = YOUTUBE_URL;
+          }, 300);
+        })
+        .withFailureHandler((err) => {
+          clearTimeout(fallbackTimer);
+          isSubmitting = false;
+          buttons.forEach(btn => btn.disabled = false);
+          statusEl.textContent = "記録エラー: " + (err && err.message ? err.message : "再試行してください");
+        })
+        .recordChoice(area);
     }
   </script>
 </body>
