@@ -64,6 +64,10 @@
       background: rgba(122, 162, 255, 0.22);
       border-color: #7aa2ff;
     }
+    .vote-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
     .sub {
       display: block;
       font-size: 12px;
@@ -106,11 +110,13 @@
     <div class="status" id="status"></div>
   </main>
 
- <script>
+  <script>
+    // ここに自分の Apps Script ウェブアプリURL（末尾が /exec）を入れてください
+    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzLbKXfzq8KrXX7hRJfOoOvLay8pVd-33SqIfvnAAPpKdqhGDP9XsoO9h2JknzPWERPFg/exec";
     const YOUTUBE_URL = "https://www.youtube.com/@real.fictions";
     let isSubmitting = false;
 
-    function voteAndGo(area) {
+    async function voteAndGo(area) {
       if (isSubmitting) return;
       isSubmitting = true;
 
@@ -118,28 +124,25 @@
       const buttons = document.querySelectorAll(".vote-btn");
       buttons.forEach(btn => btn.disabled = true);
 
-      statusEl.textContent = `${area}で記録中…`;
+      statusEl.textContent = `${area}で記録中…YouTubeへ移動します`;
 
-      // 万が一通信が長引いても止まらないよう保険（2.5秒後に遷移）
-      const fallbackTimer = setTimeout(() => {
-        window.top.location.href = YOUTUBE_URL;
-      }, 2500);
+      const sendPromise = fetch(WEBHOOK_URL, {
+        method: "POST",
+        mode: "no-cors",
+        keepalive: true,
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+          area: area,
+          timestamp: new Date().toISOString()
+        })
+      }).catch(() => {});
 
-      google.script.run
-        .withSuccessHandler(() => {
-          clearTimeout(fallbackTimer);
-          statusEl.textContent = `${area}を記録しました！YouTubeへ移動します…`;
-          setTimeout(() => {
-            window.top.location.href = YOUTUBE_URL;
-          }, 300);
-        })
-        .withFailureHandler((err) => {
-          clearTimeout(fallbackTimer);
-          isSubmitting = false;
-          buttons.forEach(btn => btn.disabled = false);
-          statusEl.textContent = "記録エラー: " + (err && err.message ? err.message : "再試行してください");
-        })
-        .recordChoice(area);
+      const timeoutPromise = new Promise(resolve => setTimeout(resolve, 800));
+
+      await Promise.race([sendPromise, timeoutPromise]);
+      window.location.href = YOUTUBE_URL;
     }
   </script>
 </body>
